@@ -1,0 +1,108 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donate | CareConnect</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<aside class="legacy-prototype" role="note">
+    Legacy static prototype. Use the React/Vite application for the current authenticated donation flow.
+</aside>
+
+<header class="navbar">
+    <a href="index.html" class="logo">Care<span>Connect.</span></a>
+
+    <nav>
+        <a href="index.html">Home</a>
+        <a href="explore.html">Explore Needs</a>
+        <a href="index.html#about">About Us</a>
+        <a href="index.html#contact">Contact</a>
+    </nav>
+
+    <div class="nav-buttons">
+        <a href="explore.html" class="login-btn">Explore</a>
+        <a href="request.html" class="nav-donate-btn">Request Help</a>
+    </div>
+</header>
+
+<section class="donate-page">
+
+    <div class="section-heading">
+        <p class="eyebrow">MAKE A DIFFERENCE</p>
+        <h2>Share What You Can.</h2>
+        <p>Your little contribution can make someone's day better.</p>
+    </div>
+
+    <div class="donate-container">
+
+        <div class="donate-message">
+            <h2>Every act of kindness matters.</h2>
+            <p>
+                Have something useful to share?
+                List your contribution on CareConnect
+                and help someone in your nearby community.
+            </p>
+
+            <div class="donate-highlight">
+                <span>🌱</span>
+                <p>Give what you can. Change what you can.</p>
+            </div>
+        </div>
+
+        <form id="donateForm" class="care-form">
+
+            <h2>Donation Details</h2>
+
+            <label>Your Name</label>
+            <input type="text" id="donorName"
+                placeholder="Enter your name" required>
+
+            <label>Donation Category</label>
+            <select id="donationCategory" required>
+                <option value="">Select category</option>
+                <option value="Food">Food</option>
+                <option value="Clothing">Clothing</option>
+                <option value="Shelter Essentials">Shelter Essentials</option>
+                <option value="Medical Support">Medical Support</option>
+                <option value="Education">Education</option>
+            </select>
+
+            <label>What would you like to donate?</label>
+            <input type="text" id="donationItem"
+                placeholder="Example: Grocery kit" required>
+
+            <label>Quantity</label>
+            <input type="text" id="donationQuantity"
+                placeholder="Example: 5 kits" required>
+
+            <label>Your Area / Locality</label>
+            <input type="text" id="donorArea"
+                placeholder="Enter your locality" required>
+
+            <button type="submit" class="submit-btn">
+                Submit Donation
+            </button>
+
+            <p class="form-note" id="donationMessage" role="status" aria-live="polite">
+                Your donation has not been submitted yet.
+            </p>
+
+        </form>
+
+    </div>
+
+</section>
+
+<footer>
+    <h2>CareConnect.</h2>
+    <p>Connecting Needs. Creating Hope.</p>
+</footer>
+
+<script src="donate.js"></script>
+
+</body>
+</html>

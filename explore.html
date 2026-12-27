@@ -1,0 +1,107 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explore Donations | CareConnect</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <aside class="legacy-prototype" role="note">
+        Legacy static prototype. Listings on this page are samples; use the React/Vite application for live data.
+    </aside>
+
+    <header class="navbar">
+        <a href="index.html" class="logo">Care<span>Connect.</span></a>
+
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="explore.html">Explore Needs</a>
+            <a href="index.html#about">About Us</a>
+            <a href="index.html#contact">Contact</a>
+        </nav>
+
+        <div class="nav-buttons">
+            <a href="index.html#donate" class="login-btn">Donate</a>
+            <a href="index.html#request" class="nav-donate-btn">Request Help</a>
+        </div>
+    </header>
+
+    <section class="explore-page">
+
+        <div class="section-heading">
+            <p class="eyebrow">COMMUNITY SHARING</p>
+            <h2>Explore Donations</h2>
+            <p>Discover resources shared by people in your community.</p>
+        </div>
+
+        <div class="explore-search">
+            <input
+                type="text"
+                id="searchDonation"
+                placeholder="Search for food, clothes, books..."
+            >
+
+            <select id="filterCategory">
+                <option value="All">All Categories</option>
+                <option value="Food">Food</option>
+                <option value="Clothing">Clothing</option>
+                <option value="Shelter Essentials">Shelter Essentials</option>
+                <option value="Medical Support">Medical Support</option>
+                <option value="Education">Education</option>
+            </select>
+        </div>
+
+        <div class="donation-grid" id="exploreDonationGrid">
+
+            <div class="donation-card" data-category="Food">
+                <div class="donation-image food-image">
+                    <span>🥗</span>
+                    <small>FOOD</small>
+                </div>
+                <div class="donation-info">
+                    <span class="available">● Sample Listing</span>
+                    <h3>Fresh Grocery Kit</h3>
+                    <p>Rice, dal, vegetables and essential groceries.</p>
+                    <div class="donation-location">📍 Sample Community</div>
+                </div>
+            </div>
+
+            <div class="donation-card" data-category="Clothing">
+                <div class="donation-image clothes-image">
+                    <span>👕</span>
+                    <small>CLOTHING</small>
+                </div>
+                <div class="donation-info">
+                    <span class="available">● Sample Listing</span>
+                    <h3>Clothing Collection</h3>
+                    <p>Clean clothes suitable for everyday use.</p>
+                    <div class="donation-location">📍 Sample Community</div>
+                </div>
+            </div>
+            <div class="donation-card" data-category="Education">
+                <div class="donation-image books-image">
+                    <span>📚</span>
+                    <small>EDUCATION</small>
+                </div>
+                <div class="donation-info">
+                    <span class="available">● Sample Listing</span>
+                    <h3>School Supplies</h3>
+                    <p>Books, notebooks and stationery.</p>
+                    <div class="donation-location">📍 Sample Community</div>
+                </div>
+            </div>
+
+        </div>
+
+    </section>
+
+    <footer>
+        <h2>CareConnect.</h2>
+        <p>Connecting Needs. Creating Hope.</p>
+    </footer>
+<script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | CareConnect</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<aside class="legacy-prototype" role="note">
+    Legacy static prototype. Activity on this page uses local browser storage; use the React/Vite application for account activity.
+</aside>
+
+<header class="navbar">
+    <a href="index.html" class="logo">Care<span>Connect.</span></a>
+
+    <nav>
+        <a href="index.html">Home</a>
+        <a href="explore.html">Explore Needs</a>
+        <a href="donate.html">Donate</a>
+        <a href="request.html">Request Help</a>
+    </nav>
+
+    <div class="nav-buttons">
+        <a href="login.html" class="nav-donate-btn">Login</a>
+    </div>
+</header>
+
+<section class="dashboard-page">
+
+    <div class="dashboard-heading">
+        <div>
+            <p class="eyebrow">YOUR COMMUNITY SPACE</p>
+            <h1>My Dashboard</h1>
+            <p>Track your contributions and support requests.</p>
+        </div>
+
+        <a href="donate.html" class="dashboard-action">
+            + Share a Donation
+        </a>
+    </div>
+
+    <div class="dashboard-stats">
+
+        <div class="stat-card">
+            <span>💚</span>
+            <h2 id="donationCount">0</h2>
+            <p>Donations Shared</p>
+        </div>
+
+        <div class="stat-card">
+            <span>🤝</span>
+            <h2 id="requestCount">0</h2>
+            <p>Requests Submitted</p>
+        </div>
+
+        <div class="stat-card">
+            <span>🌱</span>
+            <h2 id="totalCount">0</h2>
+            <p>Total Activities</p>
+        </div>
+
+    </div>
+
+    <div class="dashboard-section">
+
+        <div class="dashboard-section-heading">
+            <h2>Recent Activity</h2>
+            <p>Your latest donations and requests appear here.</p>
+        </div>
+
+        <div id="activityList" class="activity-list">
+            <div class="empty-activity">
+                <span>🌿</span>
+                <h3>No activities yet</h3>
+                <p>Your CareConnect activities will appear here.</p>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="dashboard-links">
+
+        <a href="explore.html" class="dashboard-link">
+            <span>🔎</span>
+            <div>
+                <h3>Explore Donations</h3>
+                <p>Discover available community resources.</p>
+            </div>
+        </a>
+
+        <a href="request.html" class="dashboard-link">
+            <span>🙋</span>
+            <div>
+                <h3>Request Support</h3>
+                <p>Submit a new essential need.</p>
+            </div>
+        </a>
+
+    </div>
+
+</section>
+
+<footer>
+    <h2>CareConnect.</h2>
+    <p>Connecting Needs. Creating Hope.</p>
+</footer>
+
+<script src="script.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request Help | CareConnect</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<aside class="legacy-prototype" role="note">
+    Legacy static prototype. Requests on this page are stored locally; use the React/Vite application for database-backed requests.
+</aside>
+
+<header class="navbar">
+    <a href="index.html" class="logo">Care<span>Connect.</span></a>
+
+    <nav>
+        <a href="index.html">Home</a>
+        <a href="explore.html">Explore Needs</a>
+        <a href="index.html#about">About Us</a>
+        <a href="index.html#contact">Contact</a>
+    </nav>
+
+    <div class="nav-buttons">
+        <a href="explore.html" class="login-btn">Explore</a>
+        <a href="donate.html" class="nav-donate-btn">Donate</a>
+    </div>
+</header>
+
+<section class="donate-page">
+
+    <div class="section-heading">
+        <p class="eyebrow">WE ARE HERE TO HELP</p>
+        <h2>Everyone Deserves Support.</h2>
+        <p>Tell us what you need. Let's connect you with your community.</p>
+    </div>
+
+    <div class="donate-container">
+
+        <div class="donate-message">
+            <h2>Asking for help is okay.</h2>
+
+            <p>
+                CareConnect brings communities together.
+                Submit your requirement and help us understand
+                what support you are looking for.
+            </p>
+
+            <div class="donate-highlight">
+                <span>🤝</span>
+                <p>You are not alone. Your community can make a difference.</p>
+            </div>
+        </div>
+
+        <form id="requestForm" class="care-form">
+
+            <h2>Request Details</h2>
+
+            <label>Your Name</label>
+            <input type="text" id="requesterName"
+                placeholder="Enter your name" required>
+
+            <label>What support do you need?</label>
+            <select id="requestCategory" required>
+                <option value="">Select category</option>
+                <option value="Food">Food</option>
+                <option value="Clothing">Clothing</option>
+                <option value="Shelter Essentials">Shelter Essentials</option>
+                <option value="Medical Support">Medical Support</option>
+                <option value="Education">Education</option>
+            </select>
+
+            <label>Describe your requirement</label>
+            <input type="text" id="requestItem"
+                placeholder="Explain what you need" required>
+
+            <label>Quantity Required</label>
+            <input type="text" id="requestQuantity"
+                placeholder="Example: 2 kits" required>
+
+            <label>Your Area / Locality</label>
+            <input type="text" id="requestArea"
+                placeholder="Enter your locality" required>
+
+            <button type="submit" class="submit-btn">
+                Submit Request
+            </button>
+
+            <p class="form-note">
+                Your submission is saved locally in this demo.
+            </p>
+
+        </form>
+
+    </div>
+
+</section>
+
+<footer>
+    <h2>CareConnect.</h2>
+    <p>Connecting Needs. Creating Hope.</p>
+</footer>
+
+<script src="script.js"></script>
+
+</body>
+</html>
