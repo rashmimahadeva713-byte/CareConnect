@@ -70,8 +70,57 @@ test("community migrations preserve legacy rows and remain idempotent", () => {
         assert.equal(db.prepare("SELECT COUNT(*) AS count FROM contact_messages").get().count, 1);
         assert.equal(db.prepare("SELECT is_active FROM users WHERE id = 1").get().is_active, 1);
         assert.equal(db.prepare("SELECT preferred_language FROM users WHERE id = 1").get().preferred_language, "en");
-        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 1);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 2);
         assert.deepEqual(db.pragma("foreign_key_check"), []);
+    } finally {
+        db.close();
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
+
+test("match decline migration preserves existing match rows and is idempotent", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "careconnect-match-migration-test-"));
+    const db = new Database(path.join(directory, "matches.db"));
+    db.exec(`
+        CREATE TABLE schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO schema_migrations (version, name) VALUES (1, 'community_features');
+        CREATE TABLE matches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            donation_id INTEGER NOT NULL,
+            request_id INTEGER NOT NULL,
+            donor_id INTEGER NOT NULL,
+            requester_id INTEGER NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('Requested', 'Accepted', 'Completed', 'Cancelled')),
+            donor_confirmed_at DATETIME,
+            requester_confirmed_at DATETIME,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO matches (id, donation_id, request_id, donor_id, requester_id, status)
+        VALUES (7, 11, 13, 17, 19, 'Accepted');
+    `);
+
+    try {
+        runMigrations(db);
+        runMigrations(db);
+
+        assert.deepEqual(
+            db.prepare("SELECT id, donation_id, request_id, donor_id, requester_id, status, declined_at FROM matches").get(),
+            {
+                id: 7,
+                donation_id: 11,
+                request_id: 13,
+                donor_id: 17,
+                requester_id: 19,
+                status: "Accepted",
+                declined_at: null
+            }
+        );
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 2);
     } finally {
         db.close();
         fs.rmSync(directory, { recursive: true, force: true });

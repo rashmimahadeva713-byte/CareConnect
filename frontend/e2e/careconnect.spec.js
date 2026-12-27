@@ -44,7 +44,7 @@ test('registration, donation, help request, activity, logout, and mobile layout 
   page.on('pageerror', error => consoleErrors.push(error.message))
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /Connecting Needs/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Together, We Make a Difference.' })).toBeVisible()
 
   await page.goto('/about')
   await expect(page.getByRole('heading', { name: 'About CareConnect' })).toBeVisible()
@@ -68,7 +68,7 @@ test('registration, donation, help request, activity, logout, and mobile layout 
   )).toBeVisible()
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /Connecting Needs/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Together, We Make a Difference.' })).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   const hasHorizontalOverflow = await page.evaluate(() =>
     document.documentElement.scrollWidth > window.innerWidth
@@ -169,7 +169,7 @@ test('notifications are private, localized, navigable, and markable read', async
   })
   await expect(donationMatch).toBeVisible()
   await donationMatch.click()
-  await expect(page).toHaveURL(/\/explore$/)
+  await expect(page).toHaveURL(/\/explore#available-donations$/)
 
   await notificationTrigger.click()
   await page.getByRole('button', { name: 'ಓದಿದಂತೆ ಗುರುತುಮಾಡಿ' }).click()
@@ -181,7 +181,7 @@ test('notifications are private, localized, navigable, and markable read', async
   await page.goto('/explore')
   const donationCard = page.locator('.explore-card').filter({ hasText: item })
   await expect(donationCard).toBeVisible()
-  await donationCard.getByRole('button', { name: 'Request this item' }).first().click()
+  await donationCard.getByRole('button', { name: 'Request this donation' }).first().click()
   await expect(page.getByText('Your request was sent to the donor.')).toBeVisible()
   await logout(page)
 
@@ -193,7 +193,8 @@ test('notifications are private, localized, navigable, and markable read', async
   })
   await expect(requestMatch).toBeVisible()
   await requestMatch.click()
-  await expect(page).toHaveURL(/\/explore$/)
+  await expect(page).toHaveURL(/\/explore#matching-requests$/)
+  await expect(page.locator('#matching-requests .explore-card').filter({ hasText: item })).toBeVisible()
 
   await notificationTrigger.click()
   const matchRequested = page.getByRole('link', {
@@ -234,6 +235,136 @@ test('notifications are private, localized, navigable, and markable read', async
   await expect(historyEvents).toHaveCount(8)
   await expect(historyEvents.first()).toContainText('ದಾನ: ಲಭ್ಯ → ಕೋರಲಾಗಿದೆ')
   await expect(historyEvents.last()).toContainText('ಹೊಂದಾಣಿಕೆ: ಸ್ವೀಕರಿಸಲಾಗಿದೆ → ಪೂರ್ಣಗೊಂಡಿದೆ')
+})
+
+test('donor-first journey connects two accounts through Explore, acceptance, and completion', async ({ page }) => {
+  const suffix = Date.now()
+  const item = `Community pantry pack ${suffix}`
+  const locality = `North district ${suffix}`
+  const donorEmail = `journey-donor-${suffix}@example.test`
+  const requesterEmail = `journey-requester-${suffix}@example.test`
+
+  await registerAndLogin(page, 'Journey Donor', donorEmail)
+  await page.goto('/donate')
+  await page.getByLabel('Item name').fill(item)
+  await page.getByLabel('Category').selectOption('Food')
+  await page.getByLabel('Quantity').fill('2 packs')
+  await page.getByLabel('Locality').fill(locality)
+  await page.getByRole('button', { name: 'Submit donation' }).click()
+  await expect(page.getByText('Donation submitted successfully!')).toBeVisible()
+  await logout(page)
+
+  await registerAndLogin(page, 'Journey Requester', requesterEmail)
+  await page.goto('/request-help')
+  await page.getByLabel('Item name').fill(item)
+  await page.getByLabel('Category').selectOption('Food')
+  await page.getByLabel('Quantity').fill('1 pack')
+  await page.getByLabel('Locality').fill(locality)
+  await page.getByRole('button', { name: 'Submit request' }).click()
+  await expect(page.getByText('Help request submitted successfully.')).toBeVisible()
+  await expect(page.locator('.request-suggestions .explore-card').filter({ hasText: item })).toBeVisible()
+
+  await page.goto('/explore')
+  const donationCard = page.locator('#available-donations .explore-card').filter({ hasText: item })
+  await expect(donationCard).toBeVisible()
+  await expect(donationCard).not.toContainText(requesterEmail)
+  await donationCard.getByRole('button', { name: 'Request this donation' }).click()
+  await expect(page.getByText('Your request was sent to the donor.')).toBeVisible()
+  await logout(page)
+
+  await login(page, donorEmail)
+  const notificationTrigger = page.locator('.notification-trigger')
+  await expect(notificationTrigger).toContainText('2')
+  await notificationTrigger.click()
+  await page.getByRole('link', {
+    name: 'A help request may match one of your donations.'
+  }).click()
+  await expect(page).toHaveURL(/\/explore#matching-requests$/)
+  const matchingRequest = page.locator('#matching-requests .explore-card').filter({ hasText: item })
+  await expect(matchingRequest).toBeVisible()
+  await expect(matchingRequest).not.toContainText(requesterEmail)
+  await notificationTrigger.click()
+  await page.getByRole('link', {
+    name: 'A community member requested a donation match.'
+  }).click()
+  await expect(page).toHaveURL(/\/dashboard#my-matches$/)
+
+  const donorMatch = page.locator('.match-card').filter({ hasText: item })
+  await expect(donorMatch.getByText('Requested')).toBeVisible()
+  await expect(donorMatch.getByRole('button', { name: 'Accept match' })).toBeVisible()
+  await expect(donorMatch.getByRole('button', { name: 'Decline request' })).toBeVisible()
+  await donorMatch.getByRole('button', { name: 'Accept match' }).click()
+  await expect(donorMatch.getByText('Accepted')).toBeVisible()
+  await donorMatch.getByRole('button', { name: 'Confirm completion' }).click()
+  await expect(donorMatch.getByText('Awaiting confirmation')).toBeVisible()
+  await logout(page)
+
+  await login(page, requesterEmail)
+  await page.locator('.notification-trigger').click()
+  await page.getByRole('link', { name: 'Your donation match was accepted.' }).click()
+  await expect(page).toHaveURL(/\/dashboard#my-matches$/)
+  const requesterMatch = page.locator('.match-card').filter({ hasText: item })
+  await expect(requesterMatch.getByText('Accepted')).toBeVisible()
+  await requesterMatch.getByRole('button', { name: 'Confirm receipt' }).click()
+  await expect(requesterMatch.getByText('Completed')).toBeVisible()
+  await logout(page)
+
+  await login(page, donorEmail)
+  await expect(page.locator('.match-card').filter({ hasText: item }).getByText('Completed')).toBeVisible()
+})
+
+test('donor can decline a request and requester sees the response in both activity and notifications', async ({ page }) => {
+  const suffix = Date.now()
+  const item = `Warm blanket ${suffix}`
+  const locality = `East neighborhood ${suffix}`
+  const donorEmail = `decline-donor-${suffix}@example.test`
+  const requesterEmail = `decline-requester-${suffix}@example.test`
+
+  await registerAndLogin(page, 'Decline Donor', donorEmail)
+  await page.goto('/donate')
+  await page.getByLabel('Item name').fill(item)
+  await page.getByLabel('Category').selectOption('Clothing')
+  await page.getByLabel('Quantity').fill('1 blanket')
+  await page.getByLabel('Locality').fill(locality)
+  await page.getByRole('button', { name: 'Submit donation' }).click()
+  await expect(page.getByText('Donation submitted successfully!')).toBeVisible()
+  await logout(page)
+
+  await registerAndLogin(page, 'Decline Requester', requesterEmail)
+  await page.goto('/request-help')
+  await page.getByLabel('Item name').fill(item)
+  await page.getByLabel('Category').selectOption('Clothing')
+  await page.getByLabel('Quantity').fill('1 blanket')
+  await page.getByLabel('Locality').fill(locality)
+  await page.getByRole('button', { name: 'Submit request' }).click()
+  await expect(page.getByText('Help request submitted successfully.')).toBeVisible()
+  await page.goto('/explore')
+  const donationCard = page.locator('#available-donations .explore-card').filter({ hasText: item })
+  await expect(donationCard).toBeVisible()
+  await donationCard.getByRole('button', { name: 'Request this donation' }).click()
+  await expect(page.getByText('Your request was sent to the donor.')).toBeVisible()
+  await logout(page)
+
+  await login(page, donorEmail)
+  const matchCard = page.locator('.match-card').filter({ hasText: item })
+  await expect(matchCard.getByText('Requested')).toBeVisible()
+  await matchCard.getByRole('button', { name: 'Decline request' }).click()
+  await expect(matchCard.getByText('Declined')).toBeVisible()
+  await logout(page)
+
+  await login(page, requesterEmail)
+  await page.locator('.notification-trigger').click()
+  await page.getByRole('link', {
+    name: 'Your donation request was declined. The help request remains open.'
+  }).click()
+  await expect(page).toHaveURL(/\/dashboard#my-matches$/)
+  const requesterMatch = page.locator('.match-card').filter({ hasText: item })
+  await expect(requesterMatch.getByText('Declined')).toBeVisible()
+  const requestActivity = page.locator('.activity-record').filter({ hasText: item })
+  await expect(requestActivity.getByText('Pending', { exact: true })).toBeVisible()
+
+  await page.locator('.language-switcher select').selectOption('kn')
+  await expect(requesterMatch.getByText('ತಿರಸ್ಕರಿಸಲಾಗಿದೆ')).toBeVisible()
 })
 
 test('admin dashboard is role protected, manageable, and localized', async ({ page }) => {

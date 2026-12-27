@@ -27,7 +27,7 @@ npm.cmd start
 npm.cmd run dev
 ```
 
-The API uses `http://localhost:3000`; Vite prints its local URL when it starts.
+The API uses `http://localhost:3001`; Vite prints its local URL when it starts.
 Existing SQLite data is stored in `backend/careconnect.db`. `DATABASE_PATH` can
 be set to use a separate database, for example in tests. Do not delete this
 database to reset the application.

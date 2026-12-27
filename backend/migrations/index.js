@@ -1,7 +1,9 @@
 const communityFeatures = require("./001_community_features");
+const matchDeclines = require("./002_match_declines");
 
 const migrations = [
-    { version: 1, name: "community_features", up: communityFeatures.up }
+    { version: 1, name: "community_features", up: communityFeatures.up },
+    { version: 2, name: "match_declines", up: matchDeclines.up }
 ];
 
 function runMigrations(db) {

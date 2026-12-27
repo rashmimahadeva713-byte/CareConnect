@@ -438,9 +438,14 @@ function Dashboard() {
               </div>
               <div className="match-actions">
                 {match.status === 'Requested' && match.current_role === 'Donor' && (
-                  <button type="button" className="primary-btn" onClick={() => updateMatch(match.id, 'accept')}>
-                    {t('match.accept')}
-                  </button>
+                  <>
+                    <button type="button" className="primary-btn" onClick={() => updateMatch(match.id, 'accept')}>
+                      {t('match.accept')}
+                    </button>
+                    <button type="button" className="secondary-btn" onClick={() => updateMatch(match.id, 'decline')}>
+                      {t('match.decline')}
+                    </button>
+                  </>
                 )}
                 {match.status === 'Accepted' && !match.current_confirmation && (
                   <button type="button" className="primary-btn" onClick={() => updateMatch(match.id, 'confirm-completion')}>
@@ -450,7 +455,8 @@ function Dashboard() {
                 {match.status === 'Accepted' && match.current_confirmation && (
                   <p>{t('status.awaiting')}</p>
                 )}
-                {['Requested', 'Accepted'].includes(match.status) && (
+                {(match.status === 'Accepted' ||
+                  (match.status === 'Requested' && match.current_role === 'Requester')) && (
                   <button type="button" className="secondary-btn" onClick={() => updateMatch(match.id, 'cancel')}>
                     {t('match.cancel')}
                   </button>

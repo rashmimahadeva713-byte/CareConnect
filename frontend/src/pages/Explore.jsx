@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../i18n/LanguageContext'
 import { apiFetch, readApiResponse } from '../lib/api'
 const CommunityMap = lazy(() => import('../components/CommunityMap'))
@@ -24,9 +24,11 @@ function formatListedAt(value, language, t) {
 
 function Explore() {
   const { t, language } = useLanguage()
+  const location = useLocation()
   const [donations, setDonations] = useState([])
   const [locations, setLocations] = useState([])
   const [suggestions, setSuggestions] = useState([])
+  const [requestSuggestions, setRequestSuggestions] = useState([])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
@@ -85,16 +87,38 @@ function Explore() {
         if (sessionResponse.status === 401) {
           setIsAuthenticated(false)
           setSuggestions([])
+          setRequestSuggestions([])
           return
         }
         await readApiResponse(sessionResponse)
         setIsAuthenticated(true)
-        const suggestionsResponse = await apiFetch('/matches/suggestions', {
-          signal: controller.signal
-        })
-        const matches = await readApiResponse(suggestionsResponse)
-        if (!controller.signal.aborted) {
-          setSuggestions(Array.isArray(matches) ? matches : [])
+        try {
+          const suggestionsResponse = await apiFetch('/matches/suggestions', {
+            signal: controller.signal
+          })
+          const matches = await readApiResponse(suggestionsResponse)
+          if (!Array.isArray(matches)) {
+            throw new Error(t('common.invalidResponse'))
+          }
+          if (!controller.signal.aborted) setSuggestions(matches)
+        } catch (suggestionError) {
+          if (!controller.signal.aborted) {
+            setActionError(suggestionError.message || t('common.error'))
+          }
+        }
+        try {
+          const requestsResponse = await apiFetch('/matches/request-suggestions', {
+            signal: controller.signal
+          })
+          const matchingRequests = await readApiResponse(requestsResponse)
+          if (!Array.isArray(matchingRequests)) {
+            throw new Error(t('common.invalidResponse'))
+          }
+          if (!controller.signal.aborted) setRequestSuggestions(matchingRequests)
+        } catch (requestSuggestionError) {
+          if (!controller.signal.aborted) {
+            setActionError(requestSuggestionError.message || t('common.error'))
+          }
         }
       } catch (loadError) {
         if (!controller.signal.aborted) setActionError(loadError.message || t('common.error'))
@@ -104,6 +128,14 @@ function Explore() {
     loadDonations()
     return () => controller.abort()
   }, [retry, t])
+
+  useEffect(() => {
+    if (!location.hash) return
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    })
+  }, [location.hash, loadState, requestSuggestions])
 
   const filteredDonations = donations.filter(donation => {
     const matchesCategory = category === 'All' || donation.category === category
@@ -218,7 +250,11 @@ function Explore() {
       )}
 
       {loadState === 'ready' && filteredDonations.length > 0 && (
-        <section className="explore-grid" aria-label={t('explore.availableDonations')}>
+        <section
+          id="available-donations"
+          className="explore-grid"
+          aria-label={t('explore.availableDonations')}
+        >
           {filteredDonations.map(donation => (
             <article className="explore-card" key={donation.id}>
               <div className="explore-card-top">
@@ -257,17 +293,19 @@ function Explore() {
               <p className="explore-date">{t('explore.listed')} {formatListedAt(donation.created_at, language, t)}</p>
               {isAuthenticated ? (
                 suggestions.filter(match => match.donationId === donation.id).map(match => (
-                  <button
-                    className="primary-btn"
-                    type="button"
-                    key={`${match.donationId}-${match.requestId}`}
-                    disabled={pendingDonationId === donation.id}
-                    onClick={() => requestDonation(match)}
-                  >
-                    {pendingDonationId === donation.id
-                      ? t('common.loading')
-                      : t('explore.requestItem')}
-                  </button>
+                  <div className="explore-match-action" key={`${match.donationId}-${match.requestId}`}>
+                    <p>{t('explore.matchingRequestFor', { item: match.requestItem })}</p>
+                    <button
+                      className="primary-btn"
+                      type="button"
+                      disabled={pendingDonationId === donation.id}
+                      onClick={() => requestDonation(match)}
+                    >
+                      {pendingDonationId === donation.id
+                        ? t('common.loading')
+                        : t('explore.requestItem')}
+                    </button>
+                  </div>
                 ))
               ) : (
                 <Link className="primary-btn" to="/login">{t('common.signIn')}</Link>
@@ -300,6 +338,61 @@ function Explore() {
               )}
             </article>
           ))}
+        </section>
+      )}
+      {isAuthenticated && requestSuggestions.length > 0 && (
+        <section
+          id="matching-requests"
+          className="request-suggestions"
+          aria-labelledby="matching-requests-title"
+        >
+          <header className="home-section-heading">
+            <p className="tagline">{t('explore.matchingRequests')}</p>
+            <h2 id="matching-requests-title">{t('explore.matchingRequests')}</h2>
+            <p>{t('explore.matchingRequestsDescription')}</p>
+          </header>
+          <div className="explore-grid">
+            {requestSuggestions.map(suggestion => (
+              <article className="explore-card" key={`${suggestion.donationId}-${suggestion.requestId}`}>
+                <div className="explore-card-top">
+                  <span className="explore-category">{t({
+                    Food: 'category.food',
+                    Clothing: 'category.clothing',
+                    'Shelter Essentials': 'category.shelter',
+                    'Medical Support': 'category.medical',
+                    Education: 'category.education'
+                  }[suggestion.category] || 'field.category')}</span>
+                  <span className="explore-available">
+                    {t(`status.${String(suggestion.matchStatus || 'Pending').toLowerCase()}`)}
+                  </span>
+                </div>
+                <h2>{suggestion.requestItem}</h2>
+                <dl className="explore-details">
+                  <div>
+                    <dt>{t('field.quantity')}</dt>
+                    <dd>{suggestion.requestQuantity}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('field.locality')}</dt>
+                    <dd>{suggestion.requestLocality}</dd>
+                  </div>
+                </dl>
+                <p className="explore-date">
+                  {t('explore.matchingDonation')}: {suggestion.donationItem} · {suggestion.donationQuantity}
+                </p>
+                <Link
+                  className="text-link"
+                  to={suggestion.matchStatus === 'Requested' || suggestion.matchStatus === 'Accepted'
+                    ? '/dashboard#my-matches'
+                    : '/dashboard#my-activity'}
+                >
+                  {suggestion.matchStatus === 'Requested' || suggestion.matchStatus === 'Accepted'
+                    ? t('explore.viewMatch')
+                    : t('explore.myActivity')}
+                </Link>
+              </article>
+            ))}
+          </div>
         </section>
       )}
       {actionError && <p className="explore-feedback" role="status">{actionError}</p>}

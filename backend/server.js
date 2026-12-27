@@ -17,7 +17,7 @@ const {
     requireRole
 } = require("./middleware/authorization");
 const { createNotification } = require("./services/notifications");
-const { canMatch, getSuggestions } = require("./services/matching");
+const { canMatch, getRequestSuggestions, getSuggestions } = require("./services/matching");
 const {
     MAX_IMAGE_BYTES,
     ImageValidationError,
@@ -30,7 +30,7 @@ const { normalizeCoordinates } = require("./services/location");
 const { translateApiMessage } = require("./services/translations");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 const isProduction = process.env.NODE_ENV === "production";
 const sessionSecret = process.env.SESSION_SECRET;
 const allowedRoles = new Set(["Individual", "Organisation"]);
@@ -859,10 +859,27 @@ app.get(
     }
 );
 
+app.get("/api/matches/request-suggestions", requireAuthentication, (req, res) => {
+    const donationId = req.query.donationId === undefined
+        ? undefined
+        : Number(req.query.donationId);
+    if (donationId !== undefined && (!Number.isSafeInteger(donationId) || donationId < 1)) {
+        return res.status(400).json({ message: "Invalid donation." });
+    }
+    try {
+        return res.json(getRequestSuggestions(req.db, req.user.id, donationId));
+    } catch (error) {
+        console.error("Unable to find matching help requests:", error);
+        return res.status(500).json({ message: "Unable to find matching help requests." });
+    }
+});
+
 app.get("/api/matches", requireAuthentication, (req, res) => {
     try {
         const matches = req.db.prepare(`
-            SELECT m.id, m.status, m.created_at, m.updated_at,
+            SELECT m.id,
+                CASE WHEN m.declined_at IS NOT NULL THEN 'Declined' ELSE m.status END AS status,
+                m.created_at, m.updated_at,
                 d.item AS donation_item, d.category, d.quantity, d.locality,
                 r.item AS request_item,
                 CASE WHEN m.donor_id = ? THEN 'Donor' ELSE 'Requester' END AS current_role,
@@ -920,6 +937,15 @@ app.post("/api/matches", requireAuthentication, (req, res) => {
             if (!canMatch(donation, request)) {
                 throw Object.assign(new Error("This donation does not match the selected request."), {
                     statusCode: 400
+                });
+            }
+            const wasDeclined = req.db.prepare(`
+                SELECT 1 FROM matches
+                WHERE donation_id = ? AND request_id = ? AND declined_at IS NOT NULL
+            `).get(donationId, requestId);
+            if (wasDeclined) {
+                throw Object.assign(new Error("This donation request was already declined."), {
+                    statusCode: 409
                 });
             }
 
@@ -1013,6 +1039,67 @@ app.post("/api/matches/:matchId/accept", requireAuthentication, (req, res) => {
         }
         console.error("Unable to accept match:", error);
         return res.status(500).json({ message: "Unable to accept this match." });
+    }
+});
+
+app.post("/api/matches/:matchId/decline", requireAuthentication, (req, res) => {
+    const matchId = Number(req.params.matchId);
+    if (!Number.isSafeInteger(matchId) || matchId < 1) {
+        return res.status(400).json({ message: "Invalid match." });
+    }
+
+    try {
+        req.db.transaction(() => {
+            const match = req.db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId);
+            if (!match || match.donor_id !== req.user.id || match.status !== "Requested") {
+                throw Object.assign(new Error("This match cannot be declined by your account."), {
+                    statusCode: 409
+                });
+            }
+
+            const activeParticipants = req.db.prepare(`
+                SELECT COUNT(*) AS count FROM users
+                WHERE id IN (?, ?) AND is_active = 1
+            `).get(match.donor_id, match.requester_id).count;
+            const donation = req.db.prepare("SELECT status, item FROM donations WHERE id = ?").get(match.donation_id);
+            const request = req.db.prepare("SELECT status FROM requests WHERE id = ?").get(match.request_id);
+            if (activeParticipants !== 2 ||
+                donation?.status !== "Requested" ||
+                request?.status !== "Pending") {
+                throw Object.assign(new Error("The donation or request status has changed."), {
+                    statusCode: 409
+                });
+            }
+
+            const declined = req.db.prepare(`
+                UPDATE matches
+                SET status = 'Cancelled', declined_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND donor_id = ? AND status = 'Requested'
+            `).run(matchId, req.user.id);
+            const releasedDonation = req.db.prepare(`
+                UPDATE donations SET status = 'Available'
+                WHERE id = ? AND status = 'Requested'
+            `).run(match.donation_id);
+            if (declined.changes !== 1 || releasedDonation.changes !== 1) {
+                throw Object.assign(new Error("The donation or request status has changed."), {
+                    statusCode: 409
+                });
+            }
+
+            recordStatusEvent(req.db, matchId, req.user.id, "Donation", "Requested", "Available", "Declined by donor");
+            recordStatusEvent(req.db, matchId, req.user.id, "Match", "Requested", "Declined");
+            createNotification(req.db, match.requester_id, "match_declined", {
+                matchId,
+                item: donation.item
+            });
+        }).immediate();
+        return res.json({ message: "Match declined.", status: "Declined" });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        console.error("Unable to decline match:", error);
+        return res.status(500).json({ message: "Unable to decline this match." });
     }
 });
 

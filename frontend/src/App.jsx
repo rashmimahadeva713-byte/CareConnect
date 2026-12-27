@@ -26,6 +26,7 @@ import LanguageSwitcher from './components/LanguageSwitcher'
 import NotificationMenu from './components/NotificationMenu'
 
 import './App.css'
+import './visual-refresh.css'
 
 function Navigation() {
   const location = useLocation()

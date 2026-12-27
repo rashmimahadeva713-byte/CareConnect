@@ -7,6 +7,7 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const Database = require("better-sqlite3");
+const bcrypt = require("bcryptjs");
 const sharp = require("sharp");
 
 const serverPath = path.join(__dirname, "..", "server.js");
@@ -162,6 +163,46 @@ before(async () => {
     }
 
     throw new Error(`Test backend did not become ready:\n${backendOutput}`);
+});
+
+test("registration normalizes and persists a new account that can immediately log in", async () => {
+    const email = `  Fresh.User-${crypto.randomUUID()}@Example.Test  `;
+    const normalizedEmail = email.trim().toLowerCase();
+    const password = "FreshTestPassword123!";
+    const registration = await request("/api/register", {
+        method: "POST",
+        body: {
+            name: "Fresh Test User",
+            email,
+            password,
+            role: "Individual"
+        }
+    });
+
+    assert.equal(registration.response.status, 201);
+    const testDatabase = new Database(databasePath, { readonly: true });
+    const persistedUser = testDatabase.prepare(`
+        SELECT id, email, password, is_active
+        FROM users
+        WHERE email = ?
+    `).get(normalizedEmail);
+    testDatabase.close();
+    assert.ok(persistedUser);
+    assert.equal(persistedUser.id, registration.result.user.id);
+    assert.equal(persistedUser.email, normalizedEmail);
+    assert.equal(persistedUser.is_active, 1);
+    assert.equal(await bcrypt.compare(password, persistedUser.password), true);
+
+    const login = await request("/api/login", {
+        method: "POST",
+        body: { email: ` ${normalizedEmail.toUpperCase()} `, password }
+    });
+    assert.equal(login.response.status, 200);
+    const cookie = login.response.headers.get("set-cookie")?.split(";", 1)[0];
+    assert.ok(cookie);
+    const session = await request("/api/session", { cookie });
+    assert.equal(session.response.status, 200);
+    assert.equal(session.result.user.id, persistedUser.id);
 });
 
 after(async () => {
@@ -413,6 +454,18 @@ test("matches enforce ownership, notify participants, support cancellation, and 
     });
     assert.equal(donation.response.status, 201);
 
+    const unmatchedRequest = await request("/api/requests", {
+        method: "POST",
+        cookie: requester.cookie,
+        body: {
+            item: item.toLowerCase(),
+            category: "Food",
+            quantity: "1 kit",
+            locality: locality.toUpperCase()
+        }
+    });
+    assert.equal(unmatchedRequest.response.status, 201);
+
     const requesterMatchNotices = await request("/api/notifications?unreadOnly=true", {
         cookie: requester.cookie
     });
@@ -445,6 +498,19 @@ test("matches enforce ownership, notify participants, support cancellation, and 
     assert.equal(requestFoundNotice.payload.donationId, donation.result.donationId);
     assert.equal(requestFoundNotice.payload.requestId, helpRequest.result.requestId);
 
+    const donorRequestSuggestions = await request("/api/matches/request-suggestions", {
+        cookie: donor.cookie
+    });
+    assert.equal(donorRequestSuggestions.response.status, 200);
+    const matchingRequest = donorRequestSuggestions.result.find(suggestion =>
+        suggestion.requestId === helpRequest.result.requestId
+    );
+    assert.ok(matchingRequest);
+    assert.equal(matchingRequest.donationId, donation.result.donationId);
+    assert.equal(Object.hasOwn(matchingRequest, "requesterId"), false);
+    assert.equal(Object.hasOwn(matchingRequest, "requesterName"), false);
+    assert.equal(Object.hasOwn(matchingRequest, "email"), false);
+
     const suggestions = await request(
         `/api/matches/suggestions?requestId=${helpRequest.result.requestId}`,
         { cookie: requester.cookie }
@@ -452,6 +518,11 @@ test("matches enforce ownership, notify participants, support cancellation, and 
     assert.equal(suggestions.response.status, 200, backendOutput);
     assert.equal(suggestions.result.length, 1);
     assert.equal(suggestions.result[0].donationId, donation.result.donationId);
+    const unmatchedSuggestions = await request(
+        `/api/matches/suggestions?requestId=${unmatchedRequest.result.requestId}`,
+        { cookie: requester.cookie }
+    );
+    assert.deepEqual(unmatchedSuggestions.result, []);
 
     const invalidLocation = await request("/api/requests", {
         method: "POST",
@@ -486,6 +557,15 @@ test("matches enforce ownership, notify participants, support cancellation, and 
     });
     const firstMatch = await createMatch();
     assert.equal(firstMatch.response.status, 201);
+    const duplicateActiveMatch = await createMatch();
+    assert.equal(duplicateActiveMatch.response.status, 409);
+    const activeDonorSuggestions = await request("/api/matches/request-suggestions", {
+        cookie: donor.cookie
+    });
+    const activeMatchingRequest = activeDonorSuggestions.result.find(suggestion =>
+        suggestion.requestId === helpRequest.result.requestId
+    );
+    assert.equal(activeMatchingRequest.matchStatus, "Requested");
     const requestedDonation = await request("/api/donations", { cookie: donor.cookie });
     assert.equal(requestedDonation.result[0].status, "Requested");
     const firstTimeline = await request(`/api/matches/${firstMatch.result.matchId}/events`, {
@@ -682,6 +762,126 @@ test("matches enforce ownership, notify participants, support cancellation, and 
     ));
     const impact = await request("/api/impact");
     assert.ok(impact.result.completedExchanges >= 1);
+});
+
+test("donors can decline only their own pending match and keep the request open", async () => {
+    const donor = await registerAndLogin("decline-donor");
+    const requester = await registerAndLogin("decline-requester");
+    const otherUser = await registerAndLogin("decline-other");
+    const item = `Warm blanket ${crypto.randomUUID()}`;
+    const locality = `North ${crypto.randomUUID()}`;
+
+    const donation = await request("/api/donations", {
+        method: "POST",
+        cookie: donor.cookie,
+        body: { item, category: "Clothing", quantity: "1 blanket", locality }
+    });
+    assert.equal(donation.response.status, 201);
+
+    const helpRequest = await request("/api/requests", {
+        method: "POST",
+        cookie: requester.cookie,
+        body: { item, category: "Clothing", quantity: "1 blanket", locality }
+    });
+    assert.equal(helpRequest.response.status, 201);
+
+    const createMatch = () => request("/api/matches", {
+        method: "POST",
+        cookie: requester.cookie,
+        body: {
+            donationId: donation.result.donationId,
+            requestId: helpRequest.result.requestId
+        }
+    });
+    const created = await createMatch();
+    assert.equal(created.response.status, 201);
+
+    const anonymousDecline = await request(`/api/matches/${created.result.matchId}/decline`, {
+        method: "POST"
+    });
+    assert.equal(anonymousDecline.response.status, 401);
+    const requesterDecline = await request(`/api/matches/${created.result.matchId}/decline`, {
+        method: "POST",
+        cookie: requester.cookie
+    });
+    assert.equal(requesterDecline.response.status, 409);
+    const unrelatedDecline = await request(`/api/matches/${created.result.matchId}/decline`, {
+        method: "POST",
+        cookie: otherUser.cookie
+    });
+    assert.equal(unrelatedDecline.response.status, 409);
+
+    const declined = await request(`/api/matches/${created.result.matchId}/decline`, {
+        method: "POST",
+        cookie: donor.cookie
+    });
+    assert.equal(declined.response.status, 200);
+    assert.equal(declined.result.status, "Declined");
+
+    const participantMatches = await Promise.all([
+        request("/api/matches", { cookie: donor.cookie }),
+        request("/api/matches", { cookie: requester.cookie })
+    ]);
+    assert.equal(participantMatches[0].result[0].status, "Declined");
+    assert.equal(participantMatches[1].result[0].status, "Declined");
+
+    const restoredRecords = await Promise.all([
+        request("/api/donations", { cookie: donor.cookie }),
+        request("/api/requests", { cookie: requester.cookie })
+    ]);
+    assert.equal(restoredRecords[0].result[0].status, "Available");
+    assert.equal(restoredRecords[1].result[0].status, "Pending");
+
+    const requesterSuggestions = await request(
+        `/api/matches/suggestions?requestId=${helpRequest.result.requestId}`,
+        { cookie: requester.cookie }
+    );
+    assert.deepEqual(requesterSuggestions.result, []);
+    const donorSuggestions = await request("/api/matches/request-suggestions", {
+        cookie: donor.cookie
+    });
+    assert.deepEqual(donorSuggestions.result, []);
+
+    const repeatRequest = await createMatch();
+    assert.equal(repeatRequest.response.status, 409);
+    const repeatDecline = await request(`/api/matches/${created.result.matchId}/decline`, {
+        method: "POST",
+        cookie: donor.cookie
+    });
+    assert.equal(repeatDecline.response.status, 409);
+
+    const declineNotice = await request("/api/notifications?unreadOnly=true", {
+        cookie: requester.cookie
+    });
+    assert.ok(declineNotice.result.some(notification =>
+        notification.eventType === "match_declined" &&
+        notification.payload.matchId === created.result.matchId
+    ));
+    const donorNotices = await request("/api/notifications?unreadOnly=true", {
+        cookie: donor.cookie
+    });
+    assert.equal(donorNotices.result.some(notification =>
+        notification.eventType === "match_declined"
+    ), false);
+
+    const timeline = await request(`/api/matches/${created.result.matchId}/events`, {
+        cookie: requester.cookie
+    });
+    assert.equal(timeline.result.at(-1).to_status, "Declined");
+    assert.equal(timeline.result.at(-1).note, null);
+
+    const newHelpRequest = await request("/api/requests", {
+        method: "POST",
+        cookie: otherUser.cookie,
+        body: { item, category: "Clothing", quantity: "1 blanket", locality }
+    });
+    assert.equal(newHelpRequest.response.status, 201);
+    const otherUserSuggestions = await request(
+        `/api/matches/suggestions?requestId=${newHelpRequest.result.requestId}`,
+        { cookie: otherUser.cookie }
+    );
+    assert.equal(otherUserSuggestions.result.length, 1);
+    assert.equal(otherUserSuggestions.result[0].donationId, donation.result.donationId);
 });
 
 test("image upload validates content, serves normalized images, and map locations are coarse aggregates", async () => {

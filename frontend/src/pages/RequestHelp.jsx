@@ -23,6 +23,7 @@ function RequestHelp() {
   const [form, setForm] = useState(EMPTY_REQUEST)
   const [approximateLocation, setApproximateLocation] = useState(null)
   const [suggestions, setSuggestions] = useState([])
+  const [suggestionsLoaded, setSuggestionsLoaded] = useState(false)
   const [matchMessage, setMatchMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [message, setMessage] = useState({ type: '', text: '' })
@@ -70,6 +71,9 @@ function RequestHelp() {
   async function handleSubmit(event) {
     event.preventDefault()
     setMessage({ type: '', text: '' })
+    setMatchMessage('')
+    setSuggestions([])
+    setSuggestionsLoaded(false)
 
     const request = {
       item: form.item.trim(),
@@ -116,7 +120,11 @@ function RequestHelp() {
             `/matches/suggestions?requestId=${result.requestId}`
           )
           const matches = await readApiResponse(matchesResponse)
-          setSuggestions(Array.isArray(matches) ? matches : [])
+          if (!Array.isArray(matches)) {
+            throw new Error(t('common.invalidResponse'))
+          }
+          setSuggestions(matches)
+          setSuggestionsLoaded(true)
         } catch (matchError) {
           setMatchMessage(matchError.message)
         }
@@ -149,6 +157,7 @@ function RequestHelp() {
       setSuggestions(current => current.filter(item =>
         item.donationId !== suggestion.donationId
       ))
+      setSuggestionsLoaded(false)
     } catch (error) {
       setMatchMessage(error.message || t('common.error'))
     }
@@ -293,6 +302,7 @@ function RequestHelp() {
             {suggestions.map(suggestion => (
               <article className="explore-card" key={suggestion.donationId}>
                 <h3>{suggestion.item}</h3>
+                <p>{t('explore.matchingRequestFor', { item: suggestion.requestItem })}</p>
                 <p>{t({
                   Food: 'category.food',
                   Clothing: 'category.clothing',
@@ -301,12 +311,19 @@ function RequestHelp() {
                   Education: 'category.education'
                 }[suggestion.category] || 'field.category')} · {suggestion.quantity} · {suggestion.locality}</p>
                 <button type="button" className="primary-btn" onClick={() => requestDonation(suggestion)}>
-                  {t('explore.sendRequest')}
+                  {t('explore.requestItem')}
                 </button>
               </article>
             ))}
           </div>
         </section>
+      )}
+      {suggestionsLoaded && suggestions.length === 0 && (
+        <div className="explore-state">
+          <span aria-hidden="true">🌿</span>
+          <p>{t('request.noSuggestions')}</p>
+          <Link className="primary-btn" to="/explore">{t('request.browseDonations')}</Link>
+        </div>
       )}
     </main>
   )

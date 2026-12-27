@@ -7,6 +7,12 @@ function getNotificationDestination(notification) {
   if (notification.payload?.matchId) {
     return '/dashboard#my-matches'
   }
+  if (notification.eventType === 'request_match_found') {
+    return '/explore#matching-requests'
+  }
+  if (notification.eventType === 'donation_match_found') {
+    return '/explore#available-donations'
+  }
   if (notification.payload?.donationId || notification.payload?.requestId) {
     return '/explore'
   }

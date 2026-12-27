@@ -38,6 +38,7 @@ function Home() {
             {t('home.title1')}<br />
             <span>{t('home.title2')}</span>
           </h1>
+          <p className="hero-tagline">{t('brand.tagline')}</p>
           <p className="hero-description">{t('home.description')}</p>
           <div className="hero-buttons">
             <Link className="primary-btn" to="/donate">{t('home.donate')}</Link>
@@ -46,9 +47,9 @@ function Home() {
           <p className="hero-note">{t('home.note')}</p>
         </div>
 
-        <div className="hero-image" aria-label={t('home.communityVisual')}>
-          <div className="image-placeholder community-visual">
-            <span aria-hidden="true">🤝</span>
+        <div className="hero-image" role="img" aria-label={t('home.communityVisual')}>
+          <div className="hero-image-caption" aria-hidden="true">
+            <span>✦</span>
             <p>{t('home.strongerTogether')}</p>
             <small>{t('home.visualCaption')}</small>
           </div>
