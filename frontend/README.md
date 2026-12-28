@@ -67,8 +67,8 @@ node backend\scripts\promote-admin.js <existing-user-email>
   return a service-unavailable response until email delivery is configured.
 - Contact submissions are saved in the `contact_messages` table; automatic
   email notification and an administrative inbox are not configured.
-- The default Express session store is in-memory and is intended for local
-  development, not a durable production deployment. Production requires
-  `SESSION_SECRET` and a persistent session store.
+- Express sessions are stored in the SQLite `sessions` table and survive backend
+  restarts. Production still requires `SESSION_SECRET`, `CLIENT_ORIGINS`,
+  `TRUST_PROXY`, secure cookie settings and a SQLite backup procedure.
 - Donation listings are public and omit donor identifiers. Direct donor-to-
   recipient messaging is not currently provided.

@@ -3,6 +3,9 @@ require("dotenv").config({
     path: require("node:path").join(__dirname, "..", ".env")
 });
 
+const { validateEnvironment } = require("./config/environment");
+const environment = validateEnvironment(process.env);
+
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
@@ -11,6 +14,11 @@ const { rateLimit } = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
 const crypto = require("node:crypto");
 const db = require("./database");
+const SQLiteSessionStore = require("./services/sqlite-session-store");
+const {
+    createGracefulShutdown,
+    registerShutdownSignals
+} = require("./services/graceful-shutdown");
 const {
     requireAuthentication,
     requireVerifiedOrganisationForWrite,
@@ -30,17 +38,20 @@ const { normalizeCoordinates } = require("./services/location");
 const { translateApiMessage } = require("./services/translations");
 
 const app = express();
-const PORT = process.env.PORT || 3001;
-const isProduction = process.env.NODE_ENV === "production";
-const sessionSecret = process.env.SESSION_SECRET;
-const allowedRoles = new Set(["Individual", "Organisation"]);
+const PORT = environment.port;
+const isProduction = environment.isProduction;
+const sessionSecret = environment.sessionSecret;
+const sessionStore = new SQLiteSessionStore(db);
 const allowedOrigins = new Set([
-    "http://127.0.0.1:5500",
-    "http://localhost:5500",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    ...(process.env.CLIENT_ORIGINS || "").split(",").map(origin => origin.trim()).filter(Boolean)
+    ...environment.allowedOrigins,
+    ...(isProduction ? [] : [
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ])
 ]);
+const allowedRoles = new Set(["Individual", "Organisation"]);
 const resetTokenLifetimeMs = 15 * 60 * 1000;
 const passwordResetTokens = new Map();
 const donationCategories = new Set([
@@ -73,10 +84,6 @@ const uploadLimiter = rateLimit({
     message: { message: "Too many image uploads. Please try again later." }
 });
 
-if (isProduction && !sessionSecret) {
-    throw new Error("SESSION_SECRET must be set in production.");
-}
-
 function removeExpiredPasswordResetTokens() {
     const now = Date.now();
 
@@ -89,9 +96,20 @@ function removeExpiredPasswordResetTokens() {
 
 // Middleware
 app.use(helmet());
+app.set("trust proxy", environment.trustProxy);
 app.use(cors({
     origin(origin, callback) {
-        callback(null, Boolean(origin && allowedOrigins.has(origin)));
+        if (!origin) {
+            callback(null, true);
+            return;
+        }
+        if (!allowedOrigins.has(origin)) {
+            callback(Object.assign(new Error("Untrusted request origin."), {
+                statusCode: 403
+            }));
+            return;
+        }
+        callback(null, true);
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Accept-Language"],
@@ -103,7 +121,8 @@ app.use("/api", (req, res, next) => {
         return next();
     }
 
-    if (!allowedOrigins.has(req.get("origin"))) {
+    const origin = req.get("origin");
+    if (!origin || !allowedOrigins.has(origin)) {
         return res.status(403).json({ message: "Untrusted request origin." });
     }
     return next();
@@ -111,13 +130,15 @@ app.use("/api", (req, res, next) => {
 app.use(session({
     name: "careconnect.sid",
     secret: sessionSecret || crypto.randomBytes(32).toString("hex"),
+    store: sessionStore,
     resave: false,
     saveUninitialized: false,
     cookie: {
         httpOnly: true,
-        secure: isProduction,
-        sameSite: "lax",
-        maxAge: 60 * 60 * 1000
+        secure: environment.secure,
+        sameSite: environment.sameSite,
+        maxAge: environment.sessionCookieMaxAge,
+        path: "/"
     }
 }));
 
@@ -125,6 +146,22 @@ app.use(session({
 app.use((req, res, next) => {
     req.db = db;
     next();
+});
+
+app.get("/api/health", (req, res) => {
+    try {
+        db.prepare("SELECT 1").get();
+        return res.status(200).json({
+            status: "ok",
+            database: "ok"
+        });
+    } catch (error) {
+        console.error("Health check database query failed:", error);
+        return res.status(503).json({
+            status: "degraded",
+            database: "unavailable"
+        });
+    }
 });
 
 app.use("/api", (req, res, next) => {
@@ -346,8 +383,9 @@ app.post("/api/logout", (req, res) => {
 
         res.clearCookie("careconnect.sid", {
             httpOnly: true,
-            secure: isProduction,
-            sameSite: "lax"
+            secure: environment.secure,
+            sameSite: environment.sameSite,
+            path: "/"
         });
         return res.json({
             message: "You have been logged out."
@@ -1697,6 +1735,9 @@ app.use((error, req, res, next) => {
     if (res.headersSent) {
         return next(error);
     }
+    if (error.statusCode === 403) {
+        return res.status(403).json({ message: error.message });
+    }
     if (error instanceof ImageValidationError) {
         return res.status(400).json({ message: error.message });
     }
@@ -1715,6 +1756,13 @@ app.use((error, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log(`CareConnect server running at http://localhost:${PORT}`);
 });
+const shutdown = createGracefulShutdown({
+    server,
+    sessionStore,
+    db,
+    logger: console
+});
+registerShutdownSignals(shutdown);

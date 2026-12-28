@@ -70,7 +70,8 @@ test("community migrations preserve legacy rows and remain idempotent", () => {
         assert.equal(db.prepare("SELECT COUNT(*) AS count FROM contact_messages").get().count, 1);
         assert.equal(db.prepare("SELECT is_active FROM users WHERE id = 1").get().is_active, 1);
         assert.equal(db.prepare("SELECT preferred_language FROM users WHERE id = 1").get().preferred_language, "en");
-        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 2);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 3);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sessions").get().count, 0);
         assert.deepEqual(db.pragma("foreign_key_check"), []);
     } finally {
         db.close();
@@ -120,7 +121,8 @@ test("match decline migration preserves existing match rows and is idempotent", 
                 declined_at: null
             }
         );
-        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 2);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 3);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sessions").get().count, 0);
     } finally {
         db.close();
         fs.rmSync(directory, { recursive: true, force: true });
