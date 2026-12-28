@@ -441,8 +441,8 @@ app.post("/api/contact", contactLimiter, (req, res) => {
     }
 });
 
-// Issue a development-only reset token; production requires an email delivery service.
-app.post("/api/password-reset/request", authLimiter, (req, res) => {
+// Issue a reset token and deliver it by email in production.
+app.post("/api/password-reset/request", authLimiter, async (req, res) => {
     const { email } = req.body || {};
 
     if (
@@ -455,12 +455,6 @@ app.post("/api/password-reset/request", authLimiter, (req, res) => {
     ) {
         return res.status(400).json({
             message: "Please provide a valid email address."
-        });
-    }
-
-    if (isProduction) {
-        return res.status(503).json({
-            message: "Password reset email delivery is not configured."
         });
     }
 
@@ -485,10 +479,58 @@ app.post("/api/password-reset/request", authLimiter, (req, res) => {
         const token = crypto.randomBytes(32).toString("hex");
         const tokenDigest = crypto.createHash("sha256").update(token).digest("hex");
 
+        if (isProduction) {
+            const apiKey = process.env.RESEND_API_KEY;
+            if (!apiKey) {
+                console.error("Password reset email delivery is not configured.");
+                return res.status(503).json({
+                    message: "Password reset email delivery is not configured."
+                });
+            }
+
+            let emailResponse;
+            try {
+                emailResponse = await fetch("https://api.resend.com/emails", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${apiKey}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        from: process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev",
+                        to: [email.trim()],
+                        subject: "Your CareConnect password reset",
+                        text: `Your password reset token is: ${token}\n\nThis token expires in 15 minutes and can be used only once.`
+                    })
+                });
+            } catch {
+                console.error("Password reset email delivery failed.");
+                return res.status(502).json({
+                    message: "Unable to send password reset email."
+                });
+            }
+
+            if (!emailResponse.ok) {
+                console.error(
+                    "Password reset email delivery failed with status:",
+                    emailResponse.status
+                );
+                return res.status(502).json({
+                    message: "Unable to send password reset email."
+                });
+            }
+        }
+
         passwordResetTokens.set(tokenDigest, {
             userId: user.id,
             expiresAt: Date.now() + resetTokenLifetimeMs
         });
+
+        if (isProduction) {
+            return res.json({
+                message: "If the account exists, password reset instructions are available."
+            });
+        }
 
         return res.json({
             message: "Development demo only: email delivery is simulated. Use this one-time token within 15 minutes.",
@@ -496,7 +538,7 @@ app.post("/api/password-reset/request", authLimiter, (req, res) => {
             expiresInMinutes: 15
         });
     } catch (error) {
-        console.error("Unable to request password reset:", error);
+        console.error("Unable to request password reset.");
         return res.status(500).json({
             message: "Unable to start password reset."
         });
